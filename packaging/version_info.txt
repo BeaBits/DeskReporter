@@ -1,0 +1,16 @@
+# Windows file properties for DeskReporter.exe (used by DeskReporter.spec).
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=(1, 0, 0, 0), prodvers=(1, 0, 0, 0)),
+  kids=[
+    StringFileInfo([
+      StringTable('040904B0', [
+        StringStruct('FileDescription', 'DeskReporter'),
+        StringStruct('ProductName', 'DeskReporter'),
+        StringStruct('FileVersion', '1.0.0'),
+        StringStruct('ProductVersion', '1.0.0'),
+        StringStruct('OriginalFilename', 'DeskReporter.exe'),
+      ])
+    ]),
+    VarFileInfo([VarStruct('Translation', [0x0409, 1200])]),
+  ]
+)

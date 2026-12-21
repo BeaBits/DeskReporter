@@ -1,0 +1,112 @@
+name: Windows build
+
+# Builds DeskReporter.exe, checks that it starts on a Windows machine without
+# Python, and on a version tag (v1.0.0) prepares a draft GitHub Release.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install . pytest pyinstaller
+      - name: Test
+        run: python -m pytest -q
+      - name: Build DeskReporter.exe
+        run: pyinstaller --noconfirm packaging/DeskReporter.spec
+      - name: Add the example configuration
+        run: Copy-Item src/deskreporter/default_config.toml dist/config.example.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeskReporter-windows
+          path: |
+            dist/DeskReporter.exe
+            dist/config.example.toml
+
+  verify:
+    # A separate, clean job: Python is removed from the machine before the
+    # exe is started, so the check fails if the exe needs an installed Python.
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DeskReporter-windows
+          path: dist
+      - name: Remove Python from this machine
+        run: |
+          Remove-Item -Recurse -Force C:\hostedtoolcache\windows\Python -ErrorAction SilentlyContinue
+          Remove-Item -Force C:\Windows\py.exe, C:\Windows\pyw.exe -ErrorAction SilentlyContinue
+          $env:Path = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+          if (Get-Command python, python3, py -ErrorAction SilentlyContinue) { throw "Python is still available" }
+          "Path=$env:Path" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Python is not available."
+      - name: Start DeskReporter.exe and check the window
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\appdata"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $exe = Resolve-Path dist\DeskReporter.exe
+          Start-Process $exe
+          $window = $null
+          foreach ($i in 1..30) {
+            Start-Sleep -Seconds 2
+            $window = Get-Process DeskReporter -ErrorAction SilentlyContinue |
+              Where-Object { $_.MainWindowTitle -eq "DeskReporter" }
+            if ($window) { break }
+          }
+          if (-not $window) { throw "The DeskReporter window did not open." }
+          Write-Host "DeskReporter window is open (process $($window.Id))."
+          Start-Sleep -Seconds 3
+
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $bitmap.Save("$env:RUNNER_TEMP\deskreporter-windows.png")
+
+          $log = "$env:APPDATA\DeskReporter\deskreporter.log"
+          if ((Test-Path $log) -and (Select-String -Path $log -Pattern "ERROR" -Quiet)) {
+            Get-Content $log
+            throw "DeskReporter logged an error."
+          }
+          Get-Process DeskReporter | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshot
+          path: ${{ runner.temp }}/deskreporter-windows.png
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DeskReporter-windows
+          path: dist
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft \
+            --title "DeskReporter ${GITHUB_REF_NAME#v}" \
+            --notes-file packaging/release-notes.md \
+            dist/DeskReporter.exe dist/config.example.toml

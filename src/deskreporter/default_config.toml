@@ -1,0 +1,45 @@
+# DeskReporter example configuration.
+#
+# Copy this file to your DeskReporter config folder as config.toml and edit it:
+#   Windows:        %APPDATA%\DeskReporter\config.toml
+#   macOS / Linux:  ~/.config/deskreporter/config.toml
+#
+# The path to the data file is not set here. DeskReporter asks for it with
+# the first report and remembers it in settings.json in the same folder.
+
+[reporter]
+# Number of buttons per row.
+columns = 3
+
+# Each group is a set of buttons where exactly one must be selected.
+# "values" sets the columns written to the data file when the button is
+# selected. Without "values", the group name becomes the column and the
+# button label the value.
+# "color" is the button's background: blue, amber, green, violet, teal,
+# rose or slate (light grey, the default).
+#
+# This example is a simple IT support log: what the issue was and where.
+[[reporter.groups]]
+name = "Issue"
+options = [
+    { label = "Password", color = "blue", values = { Category = "Account", Issue = "Password" } },
+    { label = "Account access", color = "amber", values = { Category = "Account", Issue = "Account access" } },
+    { label = "Printer", color = "green", values = { Category = "Hardware", Issue = "Printer" } },
+    { label = "Computer", color = "violet", values = { Category = "Hardware", Issue = "Computer" } },
+    { label = "Network", color = "teal", values = { Category = "Network", Issue = "Network" } },
+    { label = "Software", color = "rose", values = { Category = "Software", Issue = "Software" } },
+]
+
+[[reporter.groups]]
+name = "Location"
+options = [
+    { label = "Floor 1" },
+    { label = "Floor 2" },
+    { label = "Remote" },
+]
+
+[viewer]
+# How often the Log Viewer checks the data file for changes.
+refresh_seconds = 5
+# Choices in the "Report an error" dialog.
+error_types = ["Wrong category", "Wrong location", "Wrong time", "Duplicate entry", "Other"]
